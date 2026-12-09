@@ -1,0 +1,68 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiryu.com Office Portal</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4fa;font-family:Arial,sans-serif;color:#173354}
+header{background:#102d50;color:white;padding:25px}
+main{max-width:600px;margin:25px auto;padding:20px}
+section{background:white;padding:25px;border-radius:16px;box-shadow:0 4px 20px #0001}
+a,button{display:block;width:100%;padding:16px;margin:12px 0;border:0;border-radius:10px;background:#1757a6;color:white;text-align:center;text-decoration:none;font-size:16px;cursor:pointer}
+h2,p{text-align:center}
+footer{text-align:center;color:#64748b;padding:25px;font-size:13px}
+.notice{background:#eef3fa;padding:14px;border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>Shiryu.com</h1>
+OFFICE PORTAL
+</header>
+<main>
+<section>
+<h2>ยินดีต้อนรับสู่ Shiryu</h2>
+<p>ศูนย์บริการออนไลน์สำหรับพนักงาน</p>
+
+<button onclick="notice()">รับเมลออฟฟิศ</button>
+<button onclick="notice()">เข้าสู่ระบบ</button>
+<button onclick="notice()">เปลี่ยนรหัสผ่าน</button>
+<button onclick="notice()">ลืมรหัสผ่าน</button>
+
+<h2>บริการ Office</h2>
+
+<a style="background:#7939df"
+href="https://www.canva.com/login/">
+Canva Pro
+</a>
+
+<a style="background:#e60000"
+href="https://www.youtube.com/premium">
+YouTube Premium
+</a>
+
+<a href="https://www.microsoft365.com/">
+Microsoft 365
+</a>
+
+<button style="background:#102d50"
+onclick="notice()">Admin Panel</button>
+
+<p class="notice" id="status">
+ระบบบัญชีอยู่ระหว่างการตั้งค่า
+บริการสมาชิกต้องมีสิทธิ์จากผู้ให้บริการ
+</p>
+</section>
+</main>
+<footer>© 2026 Shiryu.com | Office Portal</footer>
+<script>
+function notice(){
+document.getElementById("status").textContent =
+"ยังไม่ได้เชื่อมต่อระบบบัญชี กรุณารอผู้ดูแลระบบตั้งค่า";
+}
+</script>
+</body>
+</html>
