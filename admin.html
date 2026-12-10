@@ -176,7 +176,8 @@ button+button{margin-inline-start:.4rem}
       const label = document.createElement('span');
       const state = user.admin ? 'แอดมิน' :
         user.suspended ? 'พักบัญชี' : user.confirmed ? 'ใช้งานได้' : 'รอยืนยันอีเมล';
-      label.textContent = (user.email || user.id) + ' · ' + state;
+      const address = user.admin ? 'shiryuoffice@shiryu.internal' : (user.email || user.id);
+      label.textContent = address + ' · ' + state;
       row.append(label);
       if (!user.admin) {
         const button = document.createElement('button');

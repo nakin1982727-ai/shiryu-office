@@ -60,6 +60,7 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const projectUrl = 'https://rsfmkpleksgecslngmne.supabase.co';
+const administratorAddress = 'shiryuoffice@shiryu.internal';
 const publishableKey = 'sb_publishable_lwta6j1lLU1WItMYPL0V3A_BgzzQQMf';
 
 const openLogin = document.querySelector('#open-login');
@@ -97,7 +98,9 @@ function renderSession(session) {
   openLogin.hidden = Boolean(user);
   signOut.hidden = !user;
   account.hidden = !user;
-  account.textContent = user ? 'เข้าสู่ระบบด้วย ' + user.email : '';
+  account.textContent = user?.app_metadata?.office_admin_address === administratorAddress
+    ? 'สวัสดีแอดมิน'
+    : user ? 'เข้าสู่ระบบด้วย ' + user.email : '';
   if (user) {
     loginForm.hidden = true;
     openLogin.setAttribute('aria-expanded', 'false');
@@ -120,16 +123,27 @@ openLogin.addEventListener('click', () => {
   setForm(openLogin, loginForm, loginForm.hidden);
 });
 
+async function signIn(address, suppliedPassword) {
+  if (address.toLowerCase() !== administratorAddress) {
+    return client.auth.signInWithPassword({ email: address, password: suppliedPassword });
+  }
+  const response = await fetch(projectUrl + '/functions/v1/office-enroll', {
+    method: 'POST',
+    headers: { apikey: publishableKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'admin_sign_in', password: suppliedPassword })
+  });
+  if (!response.ok) return { error: { code: 'invalid_credentials' } };
+  const { access_token, refresh_token } = await response.json();
+  return client.auth.setSession({ access_token, refresh_token });
+}
+
 loginForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!client || submit.disabled) return;
   submit.disabled = true;
   showStatus('กำลังเข้าสู่ระบบ…');
   try {
-    const { data, error } = await client.auth.signInWithPassword({
-      email: email.value.trim(),
-      password: password.value
-    });
+    const { data, error } = await signIn(email.value.trim(), password.value);
     if (error || !data.session) {
       if (error?.code === 'email_not_confirmed' && email.value.trim().toLowerCase().endsWith('@shiryu.internal')) {
         showStatus('บัญชีนี้ยังไม่ได้รับอนุมัติ กรุณาติดต่อแอดมิน');
