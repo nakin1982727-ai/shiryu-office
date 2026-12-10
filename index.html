@@ -39,9 +39,10 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 <button type="button" data-unavailable>ลืมรหัสผ่าน</button>
 <p class="notice" id="status" role="status" hidden></p>
 <h2>บริการ Office</h2>
-<a style="background:#7939df" href="https://www.canva.com/login/">Canva Pro</a>
-<a style="background:#e60000" href="https://www.youtube.com/premium">YouTube Premium</a>
-<a href="https://www.microsoft365.com/">Microsoft 365</a>
+<p id="apps-status" role="status">กำลังโหลดรายการบริการ…</p>
+<a style="background:#7939df" href="https://www.canva.com/login/" data-app-id="canva" hidden>Canva Pro</a>
+<a style="background:#e60000" href="https://www.youtube.com/premium" data-app-id="youtube" hidden>YouTube Premium</a>
+<a href="https://www.microsoft365.com/" data-app-id="microsoft" hidden>Microsoft 365</a>
 <a style="background:#102d50" href="./admin.html">Admin Panel</a>
 </section>
 </main>
@@ -142,6 +143,25 @@ if (window.supabase && projectUrl.startsWith('https://') &&
   });
   client.auth.onAuthStateChange((_event, session) => renderSession(session));
 }
+
+async function loadOfficeApps() {
+  const feedback = document.getElementById('apps-status');
+  try {
+    if (!client) throw new Error();
+    const { data, error } = await client.from('office_app_settings').select('app_id, enabled');
+    if (error) throw error;
+    const enabled = new Set(data.filter(app => app.enabled).map(app => app.app_id));
+    document.querySelectorAll('[data-app-id]').forEach(link => {
+      link.hidden = !enabled.has(link.dataset.appId);
+    });
+    feedback.textContent = enabled.size ? '' : 'ยังไม่มีบริการที่เปิดใช้งาน';
+    feedback.hidden = enabled.size > 0;
+  } catch {
+    feedback.textContent = 'โหลดรายการบริการไม่สำเร็จ กรุณาเปิดหน้าใหม่';
+  }
+}
+
+loadOfficeApps();
 </script>
 </body>
 </html>

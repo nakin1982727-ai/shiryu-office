@@ -37,6 +37,8 @@ button+button{margin-inline-start:.4rem}
   </form>
 </section>
 <section id="admin" hidden>
+  <h2>บริการในพอร์ทัล</h2>
+  <ul id="office-apps"></ul>
   <h2>เชิญพนักงาน</h2>
   <form id="invite-form" method="post">
     <label>อีเมลพนักงาน <input id="employee-email" type="email" required maxlength="254"></label>
@@ -59,6 +61,12 @@ button+button{margin-inline-start:.4rem}
   const activation = byId('activation');
   const inviteForm = byId('invite-form');
   const list = byId('employees');
+  const apps = byId('office-apps');
+  const appNames = new Map([
+    ['canva', 'Canva Pro'],
+    ['youtube', 'YouTube Premium'],
+    ['microsoft', 'Microsoft 365']
+  ]);
   const previous = byId('previous');
   const next = byId('next');
   let page = 1;
@@ -119,6 +127,8 @@ button+button{margin-inline-start:.4rem}
     invite_failed: 'ส่งคำเชิญไม่สำเร็จ กรุณาตรวจการตั้งค่าอีเมลใน Supabase',
     account_exists: 'อีเมลนี้มีบัญชีอยู่แล้ว',
     invalid_email: 'กรุณาตรวจสอบอีเมล',
+    app_update_failed: 'บันทึกการตั้งค่าบริการไม่สำเร็จ',
+    app_load_failed: 'โหลดการตั้งค่าบริการไม่สำเร็จ',
     cannot_suspend_admin: 'พักบัญชีแอดมินคนแรกจากหน้านี้ไม่ได้'
   };
 
@@ -183,6 +193,45 @@ button+button{margin-inline-start:.4rem}
     admin.hidden = false;
   }
 
+  async function loadApps() {
+    const { data, error } = await client.from('office_app_settings').select('app_id, enabled');
+    if (error) throw new Error('app_load_failed');
+    const settings = new Map(data.map(app => [app.app_id, app.enabled]));
+    apps.replaceChildren();
+    for (const [id, name] of appNames) {
+      if (!settings.has(id)) continue;
+      const row = document.createElement('li');
+      const label = document.createElement('label');
+      label.textContent = name;
+      const toggle = document.createElement('input');
+      toggle.type = 'checkbox';
+      toggle.style.width = 'auto';
+      toggle.style.display = 'inline';
+      toggle.checked = settings.get(id);
+      toggle.addEventListener('change', () => {
+        if (busy) {
+          toggle.checked = settings.get(id);
+          return;
+        }
+        const enabled = toggle.checked;
+        toggle.disabled = true;
+        run(async () => {
+          try {
+            await request({ action: 'set_app_enabled', appId: id, enabled });
+            settings.set(id, enabled);
+            status.textContent = 'บันทึกการตั้งค่าพอร์ทัลแล้ว';
+          } finally {
+            toggle.checked = settings.get(id);
+            toggle.disabled = false;
+          }
+        });
+      });
+      label.prepend(toggle);
+      row.append(label);
+      apps.append(row);
+    }
+  }
+
   async function run(action) {
     if (busy) return;
     busy = true;
@@ -217,7 +266,10 @@ button+button{margin-inline-start:.4rem}
       status.textContent = messages.sign_in_required;
     }
   });
-  await run(() => load(1));
+  await run(async () => {
+    await load(1);
+    await loadApps();
+  });
 })();
 </script>
 </body>
