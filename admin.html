@@ -37,16 +37,14 @@ button+button{margin-inline-start:.4rem}
   </form>
 </section>
 <section id="admin" hidden>
+  <h2 id="pending-heading">คำขอรับเมลออฟฟิศ</h2>
+  <button type="button" id="refresh-applications">รีเฟรชคำขอ</button>
+  <ul id="applications"></ul>
+  <button type="button" id="previous-application" hidden>คำขอหน้าก่อน</button>
+  <button type="button" id="next-application" hidden>คำขอหน้าถัดไป</button>
   <h2>บริการในพอร์ทัล</h2>
   <ul id="office-apps"></ul>
-  <h2>รหัสเชิญพนักงาน</h2>
-  <p>ให้พนักงานกรอกรหัสที่หน้าเมลออฟฟิศ รหัสใช้ได้ครั้งเดียวและหมดอายุใน 2 วัน</p>
-  <button type="button" id="issue-enrollment">สร้างรหัสเชิญ</button>
-  <div id="enrollment-result" hidden>
-    <label>รหัสเชิญ<input id="enrollment-code" readonly autocomplete="off"></label>
-    <p id="enrollment-expires"></p>
-  </div>
-  <h2>เชิญพนักงานทางอีเมล</h2>
+  <h2>เชิญพนักงาน</h2>
   <form id="invite-form" method="post">
     <label>อีเมลพนักงาน <input id="employee-email" type="email" required maxlength="254"></label>
     <button type="submit">ส่งคำเชิญ</button>
@@ -76,6 +74,8 @@ button+button{margin-inline-start:.4rem}
   ]);
   const previous = byId('previous');
   const next = byId('next');
+  const applications = byId('applications');
+  let applicationPage = 1;
   let page = 1;
   let nextPage = null;
   let busy = false;
@@ -134,7 +134,8 @@ button+button{margin-inline-start:.4rem}
     invite_failed: 'ส่งคำเชิญไม่สำเร็จ กรุณาตรวจการตั้งค่าอีเมลใน Supabase',
     account_exists: 'อีเมลนี้มีบัญชีอยู่แล้ว',
     invalid_email: 'กรุณาตรวจสอบอีเมล',
-    enrollment_issue_failed: 'สร้างรหัสเชิญไม่สำเร็จ กรุณาลองใหม่',
+    applications_failed: 'โหลดหรือบันทึกคำขอไม่สำเร็จ กรุณาลองใหม่',
+    application_decided: 'คำขอนี้ถูกจัดการแล้ว กรุณารีเฟรชรายการ',
     app_update_failed: 'บันทึกการตั้งค่าบริการไม่สำเร็จ',
     app_load_failed: 'โหลดการตั้งค่าบริการไม่สำเร็จ',
     cannot_suspend_admin: 'พักบัญชีแอดมินคนแรกจากหน้านี้ไม่ได้'
@@ -201,6 +202,46 @@ button+button{margin-inline-start:.4rem}
     admin.hidden = false;
   }
 
+  async function loadApplications(target) {
+    const result = await request({ action: 'list_office_applications', page: target });
+    if (!result.applications.length && result.total > 0 && target > 1) {
+      return loadApplications(Math.ceil(result.total / 20));
+    }
+    applicationPage = target;
+    byId('pending-heading').textContent = 'คำขอรับเมลออฟฟิศ (' + result.total + ')';
+    byId('previous-application').hidden = target === 1;
+    byId('next-application').hidden = result.total <= target * 20;
+    applications.replaceChildren();
+    for (const application of result.applications) {
+      const row = document.createElement('li');
+      const details = document.createElement('span');
+      details.textContent = application.employee_name + ' · ' + application.address;
+      const actions = document.createElement('div');
+      for (const approve of [true, false]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = approve ? 'อนุมัติ' : 'ไม่อนุมัติ';
+        button.addEventListener('click', () => {
+          if (busy || !confirm(button.textContent + ' ' + application.address + '?')) return;
+          run(async () => {
+            await request({ action: 'decide_office_application', id: application.user_id, approve });
+            await loadApplications(applicationPage);
+            await load(page);
+            status.textContent = approve ? 'อนุมัติบัญชีแล้ว' : 'บันทึกไม่อนุมัติแล้ว';
+          });
+        });
+        actions.append(button);
+      }
+      row.append(details,actions);
+      applications.append(row);
+    }
+    if (!applications.childElementCount) {
+      const empty = document.createElement('li');
+      empty.textContent = 'ไม่มีคำขอรออนุมัติ';
+      applications.append(empty);
+    }
+  }
+
   async function loadApps() {
     const { data, error } = await client.from('office_app_settings').select('app_id, enabled');
     if (error) throw new Error('app_load_failed');
@@ -254,30 +295,6 @@ button+button{margin-inline-start:.4rem}
     }
   }
 
-  const issueButton = byId('issue-enrollment');
-  issueButton.addEventListener('click', () => {
-    if (busy) return;
-    issueButton.disabled = true;
-    const panel = byId('enrollment-result');
-    const code = byId('enrollment-code');
-    panel.hidden = true;
-    code.value = '';
-    run(async () => {
-      try {
-        const result = await request({ action: 'issue_office_enrollment' });
-        code.value = result.code;
-        byId('enrollment-expires').textContent =
-          'หมดอายุ ' + new Date(result.expires_at).toLocaleString('th-TH');
-        panel.hidden = false;
-        code.focus();
-        code.select();
-        status.textContent = 'สร้างรหัสเชิญแล้ว';
-      } finally {
-        issueButton.disabled = false;
-      }
-    });
-  });
-
   inviteForm.addEventListener('submit', event => {
     event.preventDefault();
     const email = byId('employee-email').value.trim();
@@ -291,17 +308,20 @@ button+button{margin-inline-start:.4rem}
   });
   previous.addEventListener('click', () => run(() => load(page - 1)));
   next.addEventListener('click', () => run(() => load(nextPage)));
+  byId('refresh-applications').addEventListener('click', () => run(() => loadApplications(1)));
+  byId('previous-application').addEventListener('click', () => run(() => loadApplications(applicationPage - 1)));
+  byId('next-application').addEventListener('click', () => run(() => loadApplications(applicationPage + 1)));
   client.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
-      byId('enrollment-result').hidden = true;
-      byId('enrollment-code').value = '';
       admin.hidden = true;
       list.replaceChildren();
+      applications.replaceChildren();
       status.textContent = messages.sign_in_required;
     }
   });
   await run(async () => {
     await load(1);
+    await loadApplications(1);
     await loadApps();
   });
 })();

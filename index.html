@@ -131,6 +131,10 @@ loginForm.addEventListener('submit', async event => {
       password: password.value
     });
     if (error || !data.session) {
+      if (error?.code === 'email_not_confirmed' && email.value.trim().toLowerCase().endsWith('@shiryu.internal')) {
+        showStatus('บัญชีนี้ยังไม่ได้รับอนุมัติ กรุณาติดต่อแอดมิน');
+        return;
+      }
       showStatus('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน');
       return;
     }
