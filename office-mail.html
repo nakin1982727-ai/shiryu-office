@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เมลออฟฟิศ | Shiryu Office</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f4fa;color:#173354;font:1rem Arial,sans-serif}
+header{background:#102d50;padding:24px}header a{color:white}
+main{max-width:760px;margin:24px auto;padding:20px}
+section{background:white;padding:20px;margin-bottom:14px;border-radius:16px}
+label{display:block;margin-bottom:12px}
+input,textarea,button{font:inherit;border-radius:8px;padding:.65rem}
+input,textarea{display:block;width:100%;margin-top:.35rem;border:1px solid #64748b}
+textarea{min-height:8rem}
+button{border:0;background:#1757a6;color:white;cursor:pointer;margin:.2rem .2rem .2rem 0}
+button:disabled{opacity:.6}
+button[aria-pressed=true]{background:#102d50;outline:2px solid #1757a6;outline-offset:2px}
+article{padding:.75rem 0;border-bottom:1px solid #dbe4f0;overflow-wrap:anywhere}
+article p{white-space:pre-wrap}
+summary{cursor:pointer}
+</style>
+</head>
+<body>
+<header><a href="./">Shiryu Office</a></header>
+<main>
+<h1>เมลออฟฟิศ</h1>
+<p>ส่งข้อความถึงพนักงานใน Shiryu Office</p>
+<p id="status" role="status">กำลังตรวจสอบบัญชี…</p>
+<a href="./" id="sign-in-link" hidden>กลับไปเข้าสู่ระบบ</a>
+<section id="claim" hidden>
+  <h2>สร้างที่อยู่เมลออฟฟิศ</h2>
+  <form id="claim-form" method="post">
+    <label>ชื่อที่อยู่ก่อน @shiryu.internal
+      <input name="alias" required minlength="3" maxlength="30" autocomplete="off"
+        autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}">
+    </label>
+    <button type="submit">สร้างที่อยู่</button>
+  </form>
+</section>
+<section id="mailbox" hidden>
+  <h2 id="mail-address"></h2>
+  <form id="send-form" method="post">
+    <label>ถึง <input name="recipient" type="email" placeholder="name@shiryu.internal" maxlength="46" required></label>
+    <label>หัวข้อ <input name="subject" maxlength="120" required></label>
+    <label>ข้อความ <textarea name="body" maxlength="5000" required></textarea></label>
+    <button type="submit">ส่งข้อความ</button>
+  </form>
+  <h2>ข้อความ</h2>
+  <button id="inbox" type="button" aria-pressed="true">กล่องเข้า</button>
+  <button id="outbox" type="button" aria-pressed="false">ส่งแล้ว</button>
+  <button id="refresh" type="button">รีเฟรช</button>
+  <div id="messages"></div>
+  <button id="prev" type="button" hidden>หน้าก่อนหน้า</button>
+  <button id="next" type="button" hidden>หน้าถัดไป</button>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async () => {
+  const byId = id => document.getElementById(id);
+  const status = byId('status');
+  const claim = byId('claim');
+  const mailbox = byId('mailbox');
+  const claimForm = byId('claim-form');
+  const sendForm = byId('send-form');
+  const inbox = byId('inbox');
+  const outbox = byId('outbox');
+  const list = byId('messages');
+  const inboxPageSize = 20;
+  const suffix = '@shiryu.internal';
+  const localPart = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+  let userId;
+  let folder = 'inbox';
+  let page = 0;
+  let busy = false;
+  if (!window.supabase) {
+    status.textContent = 'โหลดระบบบัญชีไม่สำเร็จ กรุณารีเฟรช';
+    return;
+  }
+  const client = window.supabase.createClient(
+    'https://rsfmkpleksgecslngmne.supabase.co',
+    'sb_publishable_lwta6j1lLU1WItMYPL0V3A_BgzzQQMf',
+    { auth: { detectSessionInUrl: false } }
+  );
+  const { data: { session }, error: sessionError } = await client.auth.getSession();
+  if (!session || sessionError) {
+    status.textContent = 'เข้าสู่ระบบก่อนใช้เมลออฟฟิศ';
+    byId('sign-in-link').hidden = false;
+    return;
+  }
+
+  async function run(action) {
+    if (busy || !userId) return;
+    busy = true;
+    const actor = userId;
+    status.textContent = 'กำลังดำเนินการ…';
+    try {
+      await action(actor);
+      if (userId === actor && status.textContent === 'กำลังดำเนินการ…') status.textContent = '';
+    } catch (error) {
+      if (userId === actor) status.textContent = error.display || 'ดำเนินการไม่สำเร็จ กรุณาลองใหม่';
+    } finally {
+      busy = false;
+    }
+  }
+
+  function problem(display) {
+    return Object.assign(new Error(), { display });
+  }
+
+  async function setUp(actor) {
+    const { data, error } = await client.from('office_mailboxes').select('address')
+      .eq('user_id', actor).maybeSingle();
+    if (error) throw error;
+    if (userId !== actor) return;
+    if (!data) {
+      claim.hidden = false;
+      return;
+    }
+    byId('mail-address').textContent = data.address;
+    claim.hidden = true;
+    mailbox.hidden = false;
+    await load('inbox', 0, actor);
+  }
+
+  function renderMessage(message, nextFolder) {
+    const article = document.createElement('article');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    const address = nextFolder === 'inbox' ? message.sender_address : message.recipient_address;
+    summary.textContent = message.subject + ' · ' + address;
+    const time = document.createElement('time');
+    time.dateTime = message.sent_at;
+    time.textContent = new Date(message.sent_at).toLocaleString('th-TH');
+    const body = document.createElement('p');
+    body.textContent = message.body;
+    details.append(summary, time, body);
+    article.append(details);
+    return article;
+  }
+
+  async function load(nextFolder, nextPage, actor) {
+    const userColumn = nextFolder === 'inbox' ? 'recipient_id' : 'sender_id';
+    const start = nextPage * inboxPageSize;
+    const { data, error } = await client.from('office_messages')
+      .select('id,sender_address,recipient_address,subject,body,sent_at')
+      .eq(userColumn, actor).order('id',{ascending:false}).range(start, start + inboxPageSize);
+    if (error) throw error;
+    if (userId !== actor) return;
+    folder = nextFolder;
+    page = nextPage;
+    inbox.setAttribute('aria-pressed', String(folder === 'inbox'));
+    outbox.setAttribute('aria-pressed', String(folder === 'outbox'));
+    byId('prev').hidden = page === 0;
+    byId('next').hidden = data.length <= inboxPageSize;
+    list.replaceChildren(...data.slice(0,inboxPageSize).map(message => renderMessage(message, folder)));
+    if (!data.length) list.textContent = 'ยังไม่มีข้อความ';
+  }
+
+  claimForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const alias = claimForm.elements.alias.value.trim().toLowerCase();
+    if (!localPart.test(alias)) {
+      status.textContent = 'กรุณาใช้ตัวอักษรอังกฤษหรือตัวเลข 3–30 ตัว ขีด จุด และขีดล่างใช้ได้หลังตัวแรก';
+      return;
+    }
+    run(async actor => {
+      const { error } = await client.from('office_mailboxes')
+        .insert({user_id:actor,address:alias + suffix});
+      if (error?.code === '23505') {
+        await setUp(actor);
+        if (!claim.hidden) throw problem('ที่อยู่นี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น');
+        return;
+      }
+      if (error) throw error;
+      claimForm.reset();
+      await setUp(actor);
+      if (userId === actor) status.textContent = 'สร้างที่อยู่เมลออฟฟิศแล้ว';
+    });
+  });
+
+  sendForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const recipient = sendForm.elements.recipient.value.trim().toLowerCase();
+    if (!recipient.endsWith(suffix) || !localPart.test(recipient.slice(0,-suffix.length))) {
+      status.textContent = 'กรุณาใช้ที่อยู่เมลออฟฟิศภายใน Shiryu Office';
+      return;
+    }
+    run(async actor => {
+      const { error } = await client.rpc('send_office_message', {
+        to_address:recipient,
+        message_subject:sendForm.elements.subject.value,
+        message_body:sendForm.elements.body.value
+      });
+      if (error?.message === 'office_mail_bad_recipient') throw problem('ไม่พบบัญชีปลายทางที่ใช้งานได้');
+      if (error) throw error;
+      sendForm.reset();
+      if (userId !== actor) return;
+      status.textContent = 'ส่งข้อความแล้ว';
+      try { await load('outbox',0,actor); }
+      catch { status.textContent = 'ส่งข้อความแล้ว แต่โหลดกล่องส่งแล้วไม่สำเร็จ'; }
+    });
+  });
+
+  inbox.addEventListener('click', () => run(actor => load('inbox',0,actor)));
+  outbox.addEventListener('click', () => run(actor => load('outbox',0,actor)));
+  byId('refresh').addEventListener('click', () => run(actor => load(folder,page,actor)));
+  byId('prev').addEventListener('click', () => run(actor => load(folder,page-1,actor)));
+  byId('next').addEventListener('click', () => run(actor => load(folder,page+1,actor)));
+
+  userId = session.user.id;
+  client.auth.onAuthStateChange((_event, nextSession) => {
+    if (nextSession?.user.id === userId) return;
+    userId = null;
+    mailbox.hidden = true;
+    claim.hidden = true;
+    list.replaceChildren();
+    sendForm.reset();
+    claimForm.reset();
+    status.textContent = 'เข้าสู่ระบบก่อนใช้เมลออฟฟิศ';
+    byId('sign-in-link').hidden = false;
+  });
+  await run(async actor => {
+    const { data, error } = await client.rpc('office_mail_user_id');
+    if (error || data !== actor) throw problem('บัญชีนี้ยังใช้เมลออฟฟิศไม่ได้ กรุณาติดต่อผู้ดูแล');
+    await setUp(actor);
+  });
+})();
+</script>
+</body>
+</html>

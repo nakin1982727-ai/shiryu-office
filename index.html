@@ -26,7 +26,7 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 <section>
 <h2>ยินดีต้อนรับสู่ Shiryu</h2>
 <p>ศูนย์บริการออนไลน์สำหรับพนักงาน</p>
-<button type="button" id="office-mail">รับเมลออฟฟิศ</button>
+<a href="./office-mail.html">รับเมลออฟฟิศ</a>
 <button type="button" id="open-login" aria-controls="login-form" aria-expanded="false">เข้าสู่ระบบ</button>
 <form id="login-form" method="post" hidden>
   <label>อีเมล<input name="email" type="email" autocomplete="username" required></label>
@@ -158,10 +158,6 @@ signOut.addEventListener('click', async () => {
   } finally {
     signOut.disabled = false;
   }
-});
-
-document.querySelector('#office-mail').addEventListener('click', () => {
-  showStatus('การออกกล่องอีเมลออฟฟิศยังรอการตั้งค่าจากผู้ดูแล');
 });
 
 openChange.addEventListener('click', () => {
