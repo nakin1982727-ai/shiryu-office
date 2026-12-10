@@ -29,7 +29,7 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 <a href="./office-mail.html">รับเมลออฟฟิศ</a>
 <button type="button" id="open-login" aria-controls="login-form" aria-expanded="false">เข้าสู่ระบบ</button>
 <form id="login-form" method="post" hidden>
-  <label>อีเมล<input name="email" type="email" autocomplete="username" required></label>
+  <label>อีเมลบัญชีหรือเมลออฟฟิศ<input name="email" type="email" autocomplete="username" required></label>
   <label>รหัสผ่าน<input name="password" type="password" autocomplete="current-password" required></label>
   <button type="submit">ยืนยันการเข้าสู่ระบบ</button>
 </form>
@@ -236,11 +236,16 @@ recoveryForm.addEventListener('submit', async event => {
   event.preventDefault();
   const button = recoveryForm.querySelector('button[type="submit"]');
   if (!client || button.disabled) return;
+  const recoveryEmail = recoveryForm.elements.email.value.trim();
+  if (recoveryEmail.toLowerCase().endsWith('@shiryu.internal')) {
+    showStatus('สำหรับบัญชีเมลออฟฟิศภายใน กรุณาติดต่อแอดมินเพื่อช่วยกู้บัญชี');
+    return;
+  }
   button.disabled = true;
   showStatus('กำลังขอลิงก์ตั้งรหัสผ่านใหม่…');
   try {
     const { error } = await client.auth.resetPasswordForEmail(
-      recoveryForm.elements.email.value.trim(), { redirectTo: recoveryPage }
+      recoveryEmail, { redirectTo: recoveryPage }
     );
     if (error?.status === 429) {
       showStatus('มีคำขอหลายครั้ง กรุณารอสักครู่แล้วลองใหม่');

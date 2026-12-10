@@ -28,7 +28,17 @@ summary{cursor:pointer}
 <h1>เมลออฟฟิศ</h1>
 <p>ส่งข้อความถึงพนักงานใน Shiryu Office</p>
 <p id="status" role="status">กำลังตรวจสอบบัญชี…</p>
-<a href="./" id="sign-in-link" hidden>กลับไปเข้าสู่ระบบ</a>
+<a href="./" id="sign-in-link" hidden>เข้าสู่ระบบ Shiryu Office</a>
+<section id="enroll" hidden>
+  <h2>รับเมลออฟฟิศครั้งแรก</h2>
+  <form id="enrollment-form" method="post">
+    <label>รหัสเชิญจากแอดมิน<input name="code" required maxlength="32" minlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label>ชื่อเมลก่อน @shiryu.internal<input name="alias" required minlength="3" maxlength="30" autocapitalize="none" spellcheck="false"></label>
+    <label>รหัสผ่าน อย่างน้อย 12 ตัวอักษร<input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+    <label>ยืนยันรหัสผ่าน<input name="confirmation" type="password" minlength="12" required autocomplete="new-password"></label>
+    <button type="submit">รับเมลและเข้าสู่ระบบ</button>
+  </form>
+</section>
 <section id="claim" hidden>
   <h2>สร้างที่อยู่เมลออฟฟิศ</h2>
   <form id="claim-form" method="post">
@@ -86,8 +96,60 @@ summary{cursor:pointer}
   );
   const { data: { session }, error: sessionError } = await client.auth.getSession();
   if (!session || sessionError) {
-    status.textContent = 'เข้าสู่ระบบก่อนใช้เมลออฟฟิศ';
+    status.textContent = 'มีเมลออฟฟิศแล้วสามารถเข้าสู่ระบบได้เลย';
     byId('sign-in-link').hidden = false;
+    byId('enroll').hidden = false;
+    const form = byId('enrollment-form');
+    const submit = form.querySelector('button');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const code = form.elements.code.value.trim().toLowerCase();
+      const alias = form.elements.alias.value.trim().toLowerCase();
+      const password = form.elements.password.value;
+      if (!/^[0-9a-f]{32}$/.test(code) || !localPart.test(alias)) {
+        status.textContent = 'ตรวจรหัสเชิญและชื่อเมล ชื่อเมลใช้ตัวอักษรอังกฤษหรือตัวเลข 3–30 ตัว';
+        return;
+      }
+      if (password !== form.elements.confirmation.value || new TextEncoder().encode(password).length > 72) {
+        status.textContent = 'กรุณาตรวจว่ารหัสผ่านทั้งสองช่องตรงกันและมีความยาวพอดี';
+        return;
+      }
+      submit.disabled = true;
+      status.textContent = 'กำลังสร้างบัญชีพนักงาน…';
+      const messages = {
+        invalid_code: 'รหัสเชิญไม่ถูกต้อง หมดอายุ หรือเคยใช้แล้ว',
+        address_taken: 'ชื่อเมลนี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น',
+        enrollment_failed: 'สร้างบัญชีไม่สำเร็จ กรุณาตรวจรหัสเชิญหรือรหัสผ่านแล้วลองใหม่',
+      };
+      try {
+        const response = await fetch('https://rsfmkpleksgecslngmne.supabase.co/functions/v1/office-enroll', {
+          method: 'POST',
+          headers: {
+            apikey: 'sb_publishable_lwta6j1lLU1WItMYPL0V3A_BgzzQQMf',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ code, alias, password }),
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          status.textContent = messages[result.code] || 'เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่';
+          return;
+        }
+        const email = alias + suffix;
+        form.reset();
+        byId('enroll').hidden = true;
+        status.textContent = 'สร้างบัญชีแล้ว ใช้ ' + email + ' เข้าสู่ระบบได้เลย';
+        const { error } = await client.auth.signInWithPassword({ email, password });
+        if (!error) location.reload();
+      } catch {
+        if (!byId('enroll').hidden) status.textContent = 'ตรวจผลการสร้างบัญชีไม่ได้ ลองเข้าสู่ระบบด้วยชื่อเมลที่เลือกก่อนขอรหัสใหม่';
+      } finally {
+        submit.disabled = false;
+        form.elements.password.value = '';
+        form.elements.confirmation.value = '';
+      }
+    });
     return;
   }
 

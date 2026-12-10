@@ -39,7 +39,14 @@ button+button{margin-inline-start:.4rem}
 <section id="admin" hidden>
   <h2>บริการในพอร์ทัล</h2>
   <ul id="office-apps"></ul>
-  <h2>เชิญพนักงาน</h2>
+  <h2>รหัสเชิญพนักงาน</h2>
+  <p>ให้พนักงานกรอกรหัสที่หน้าเมลออฟฟิศ รหัสใช้ได้ครั้งเดียวและหมดอายุใน 2 วัน</p>
+  <button type="button" id="issue-enrollment">สร้างรหัสเชิญ</button>
+  <div id="enrollment-result" hidden>
+    <label>รหัสเชิญ<input id="enrollment-code" readonly autocomplete="off"></label>
+    <p id="enrollment-expires"></p>
+  </div>
+  <h2>เชิญพนักงานทางอีเมล</h2>
   <form id="invite-form" method="post">
     <label>อีเมลพนักงาน <input id="employee-email" type="email" required maxlength="254"></label>
     <button type="submit">ส่งคำเชิญ</button>
@@ -127,6 +134,7 @@ button+button{margin-inline-start:.4rem}
     invite_failed: 'ส่งคำเชิญไม่สำเร็จ กรุณาตรวจการตั้งค่าอีเมลใน Supabase',
     account_exists: 'อีเมลนี้มีบัญชีอยู่แล้ว',
     invalid_email: 'กรุณาตรวจสอบอีเมล',
+    enrollment_issue_failed: 'สร้างรหัสเชิญไม่สำเร็จ กรุณาลองใหม่',
     app_update_failed: 'บันทึกการตั้งค่าบริการไม่สำเร็จ',
     app_load_failed: 'โหลดการตั้งค่าบริการไม่สำเร็จ',
     cannot_suspend_admin: 'พักบัญชีแอดมินคนแรกจากหน้านี้ไม่ได้'
@@ -246,6 +254,30 @@ button+button{margin-inline-start:.4rem}
     }
   }
 
+  const issueButton = byId('issue-enrollment');
+  issueButton.addEventListener('click', () => {
+    if (busy) return;
+    issueButton.disabled = true;
+    const panel = byId('enrollment-result');
+    const code = byId('enrollment-code');
+    panel.hidden = true;
+    code.value = '';
+    run(async () => {
+      try {
+        const result = await request({ action: 'issue_office_enrollment' });
+        code.value = result.code;
+        byId('enrollment-expires').textContent =
+          'หมดอายุ ' + new Date(result.expires_at).toLocaleString('th-TH');
+        panel.hidden = false;
+        code.focus();
+        code.select();
+        status.textContent = 'สร้างรหัสเชิญแล้ว';
+      } finally {
+        issueButton.disabled = false;
+      }
+    });
+  });
+
   inviteForm.addEventListener('submit', event => {
     event.preventDefault();
     const email = byId('employee-email').value.trim();
@@ -261,6 +293,8 @@ button+button{margin-inline-start:.4rem}
   next.addEventListener('click', () => run(() => load(nextPage)));
   client.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
+      byId('enrollment-result').hidden = true;
+      byId('enrollment-code').value = '';
       admin.hidden = true;
       list.replaceChildren();
       status.textContent = messages.sign_in_required;
