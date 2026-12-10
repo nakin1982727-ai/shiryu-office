@@ -26,7 +26,7 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 <section>
 <h2>ยินดีต้อนรับสู่ Shiryu</h2>
 <p>ศูนย์บริการออนไลน์สำหรับพนักงาน</p>
-<button type="button" data-unavailable>รับเมลออฟฟิศ</button>
+<button type="button" id="office-mail">รับเมลออฟฟิศ</button>
 <button type="button" id="open-login" aria-controls="login-form" aria-expanded="false">เข้าสู่ระบบ</button>
 <form id="login-form" method="post" hidden>
   <label>อีเมล<input name="email" type="email" autocomplete="username" required></label>
@@ -35,8 +35,18 @@ input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #647
 </form>
 <p id="account" hidden></p>
 <button type="button" id="sign-out" hidden>ออกจากระบบ</button>
-<button type="button" data-unavailable>เปลี่ยนรหัสผ่าน</button>
-<button type="button" data-unavailable>ลืมรหัสผ่าน</button>
+<button type="button" id="open-change" aria-controls="change-form" aria-expanded="false">เปลี่ยนรหัสผ่าน</button>
+<form id="change-form" method="post" hidden>
+  <label>รหัสผ่านปัจจุบัน<input name="currentPassword" type="password" autocomplete="current-password" required></label>
+  <label>รหัสผ่านใหม่ อย่างน้อย 12 ตัวอักษร<input name="newPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+  <label>ยืนยันรหัสผ่านใหม่<input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+  <button type="submit">บันทึกรหัสผ่านใหม่</button>
+</form>
+<button type="button" id="open-recovery" aria-controls="recovery-form" aria-expanded="false">ลืมรหัสผ่าน</button>
+<form id="recovery-form" method="post" hidden>
+  <label>อีเมลบัญชี Shiryu Office<input name="email" type="email" autocomplete="email" required></label>
+  <button type="submit">ขอลิงก์ตั้งรหัสผ่านใหม่</button>
+</form>
 <p class="notice" id="status" role="status" hidden></p>
 <h2>บริการ Office</h2>
 <p id="apps-status" role="status">กำลังโหลดรายการบริการ…</p>
@@ -60,7 +70,20 @@ const statusMessage = document.querySelector('#status');
 const submit = loginForm.querySelector('button[type="submit"]');
 const email = loginForm.elements.email;
 const password = loginForm.elements.password;
+const openChange = document.querySelector('#open-change');
+const openRecovery = document.querySelector('#open-recovery');
+const changeForm = document.querySelector('#change-form');
+const recoveryForm = document.querySelector('#recovery-form');
+const recoveryPage = new URL('reset-password.html', location.href).href;
+let signedInUser = null;
 let client;
+
+function setForm(button, form, open) {
+  form.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (!open) form.reset();
+  if (open) form.querySelector('input').focus();
+}
 
 function showStatus(message) {
   statusMessage.textContent = message;
@@ -69,6 +92,8 @@ function showStatus(message) {
 
 function renderSession(session) {
   const user = session?.user;
+  if (signedInUser?.id !== user?.id) setForm(openChange, changeForm, false);
+  signedInUser = user || null;
   openLogin.hidden = Boolean(user);
   signOut.hidden = !user;
   account.hidden = !user;
@@ -91,9 +116,8 @@ openLogin.addEventListener('click', () => {
     return;
   }
   showStatus('');
-  loginForm.hidden = !loginForm.hidden;
-  openLogin.setAttribute('aria-expanded', String(!loginForm.hidden));
-  if (!loginForm.hidden) email.focus();
+  setForm(openRecovery, recoveryForm, false);
+  setForm(openLogin, loginForm, loginForm.hidden);
 });
 
 loginForm.addEventListener('submit', async event => {
@@ -133,6 +157,107 @@ signOut.addEventListener('click', async () => {
     showStatus('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง');
   } finally {
     signOut.disabled = false;
+  }
+});
+
+document.querySelector('#office-mail').addEventListener('click', () => {
+  showStatus('การออกกล่องอีเมลออฟฟิศยังรอการตั้งค่าจากผู้ดูแล');
+});
+
+openChange.addEventListener('click', () => {
+  if (!client || !signedInUser) {
+    showStatus('กรุณาเข้าสู่ระบบก่อนเปลี่ยนรหัสผ่าน หากจำไม่ได้ให้กดลืมรหัสผ่าน');
+    return;
+  }
+  showStatus('');
+  setForm(openRecovery, recoveryForm, false);
+  setForm(openChange, changeForm, changeForm.hidden);
+});
+
+openRecovery.addEventListener('click', () => {
+  if (!client) {
+    showStatus('ระบบบัญชียังไม่พร้อม กรุณารีเฟรชหน้าเว็บ');
+    return;
+  }
+  showStatus('');
+  setForm(openChange, changeForm, false);
+  setForm(openLogin, loginForm, false);
+  setForm(openRecovery, recoveryForm, recoveryForm.hidden);
+  if (!recoveryForm.hidden && signedInUser?.email) {
+    recoveryForm.elements.email.value = signedInUser.email;
+  }
+});
+
+changeForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = changeForm.querySelector('button[type="submit"]');
+  if (!client || !signedInUser?.email || button.disabled) return;
+  const user = signedInUser;
+  const { currentPassword, newPassword, confirmPassword } = changeForm.elements;
+  if (newPassword.value !== confirmPassword.value) {
+    showStatus('รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน');
+    return;
+  }
+  if (newPassword.value === currentPassword.value) {
+    showStatus('กรุณาใช้รหัสผ่านใหม่ที่ต่างจากรหัสผ่านปัจจุบัน');
+    return;
+  }
+  button.disabled = true;
+  const newValue = newPassword.value;
+  const currentValue = currentPassword.value;
+  const verification = window.supabase.createClient(projectUrl, publishableKey, {
+    auth: { detectSessionInUrl: false, persistSession: false, autoRefreshToken: false,
+      storageKey: 'shiryu-password-change' }
+  });
+  showStatus('กำลังเปลี่ยนรหัสผ่าน…');
+  try {
+    const { data, error } = await verification.auth.signInWithPassword({
+      email: user.email, password: currentValue
+    });
+    if (error || data.user?.id !== user.id || signedInUser?.id !== user.id) {
+      showStatus('ยืนยันรหัสผ่านปัจจุบันไม่สำเร็จ');
+      return;
+    }
+    const { error: updateError } = await verification.auth.updateUser({
+      password: newValue, current_password: currentValue
+    });
+    if (updateError) {
+      showStatus('เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาตรวจข้อกำหนดของรหัสผ่านแล้วลองใหม่');
+      return;
+    }
+    setForm(openChange, changeForm, false);
+    showStatus('เปลี่ยนรหัสผ่านแล้ว');
+  } catch {
+    showStatus('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง');
+  } finally {
+    await verification.auth.signOut({ scope: 'local' }).catch(() => {});
+    currentPassword.value = '';
+    button.disabled = false;
+  }
+});
+
+recoveryForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = recoveryForm.querySelector('button[type="submit"]');
+  if (!client || button.disabled) return;
+  button.disabled = true;
+  showStatus('กำลังขอลิงก์ตั้งรหัสผ่านใหม่…');
+  try {
+    const { error } = await client.auth.resetPasswordForEmail(
+      recoveryForm.elements.email.value.trim(), { redirectTo: recoveryPage }
+    );
+    if (error?.status === 429) {
+      showStatus('มีคำขอหลายครั้ง กรุณารอสักครู่แล้วลองใหม่');
+    } else if (error?.status >= 500 || error?.name === 'AuthRetryableFetchError') {
+      showStatus('ส่งคำขอไม่ได้ในขณะนี้ กรุณาลองใหม่หรือติดต่อผู้ดูแล');
+    } else {
+      setForm(openRecovery, recoveryForm, false);
+      showStatus('หากอีเมลนี้มีบัญชีและระบบส่งได้ ให้ตรวจกล่องจดหมายและสแปม');
+    }
+  } catch {
+    showStatus('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง');
+  } finally {
+    button.disabled = false;
   }
 });
 
