@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="th">
 <head>
@@ -12,56 +11,136 @@ header{background:#102d50;color:white;padding:25px}
 main{max-width:600px;margin:25px auto;padding:20px}
 section{background:white;padding:25px;border-radius:16px;box-shadow:0 4px 20px #0001}
 a,button{display:block;width:100%;padding:16px;margin:12px 0;border:0;border-radius:10px;background:#1757a6;color:white;text-align:center;text-decoration:none;font-size:16px;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
 h2,p{text-align:center}
 footer{text-align:center;color:#64748b;padding:25px;font-size:13px}
-.notice{background:#eef3fa;padding:14px;border-radius:10px}
+.notice,form{background:#eef3fa;padding:14px;border-radius:10px}
+label{display:block;margin:10px 0}
+input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #64748b;border-radius:6px;font:inherit}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
-<header>
-<h1>Shiryu.com</h1>
-OFFICE PORTAL
-</header>
+<header><h1>Shiryu.com</h1> OFFICE PORTAL</header>
 <main>
 <section>
 <h2>ยินดีต้อนรับสู่ Shiryu</h2>
 <p>ศูนย์บริการออนไลน์สำหรับพนักงาน</p>
-
-<button onclick="notice()">รับเมลออฟฟิศ</button>
-<button onclick="notice()">เข้าสู่ระบบ</button>
-<button onclick="notice()">เปลี่ยนรหัสผ่าน</button>
-<button onclick="notice()">ลืมรหัสผ่าน</button>
-
+<button type="button" data-unavailable>รับเมลออฟฟิศ</button>
+<button type="button" id="open-login" aria-controls="login-form" aria-expanded="false">เข้าสู่ระบบ</button>
+<form id="login-form" method="post" hidden>
+  <label>อีเมล<input name="email" type="email" autocomplete="username" required></label>
+  <label>รหัสผ่าน<input name="password" type="password" autocomplete="current-password" required></label>
+  <button type="submit">ยืนยันการเข้าสู่ระบบ</button>
+</form>
+<p id="account" hidden></p>
+<button type="button" id="sign-out" hidden>ออกจากระบบ</button>
+<button type="button" data-unavailable>เปลี่ยนรหัสผ่าน</button>
+<button type="button" data-unavailable>ลืมรหัสผ่าน</button>
+<p class="notice" id="status" role="status" hidden></p>
 <h2>บริการ Office</h2>
-
-<a style="background:#7939df"
-href="https://www.canva.com/login/">
-Canva Pro
-</a>
-
-<a style="background:#e60000"
-href="https://www.youtube.com/premium">
-YouTube Premium
-</a>
-
-<a href="https://www.microsoft365.com/">
-Microsoft 365
-</a>
-
-<button style="background:#102d50"
-onclick="notice()">Admin Panel</button>
-
-<p class="notice" id="status">
-ระบบบัญชีอยู่ระหว่างการตั้งค่า
-บริการสมาชิกต้องมีสิทธิ์จากผู้ให้บริการ
-</p>
+<a style="background:#7939df" href="https://www.canva.com/login/">Canva Pro</a>
+<a style="background:#e60000" href="https://www.youtube.com/premium">YouTube Premium</a>
+<a href="https://www.microsoft365.com/">Microsoft 365</a>
+<button type="button" style="background:#102d50" data-unavailable>Admin Panel</button>
 </section>
 </main>
 <footer>© 2026 Shiryu.com | Office Portal</footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-function notice(){
-document.getElementById("status").textContent =
-"ยังไม่ได้เชื่อมต่อระบบบัญชี กรุณารอผู้ดูแลระบบตั้งค่า";
+const projectUrl = 'https://rsfmkpleksgecslngmne.supabase.co';
+const publishableKey = 'sb_publishable_lwta6j1lLU1WItMYPL0V3A_BgzzQQMf';
+
+const openLogin = document.querySelector('#open-login');
+const loginForm = document.querySelector('#login-form');
+const signOut = document.querySelector('#sign-out');
+const account = document.querySelector('#account');
+const statusMessage = document.querySelector('#status');
+const submit = loginForm.querySelector('button[type="submit"]');
+const email = loginForm.elements.email;
+const password = loginForm.elements.password;
+let client;
+
+function showStatus(message) {
+  statusMessage.textContent = message;
+  statusMessage.hidden = !message;
+}
+
+function renderSession(session) {
+  const user = session?.user;
+  openLogin.hidden = Boolean(user);
+  signOut.hidden = !user;
+  account.hidden = !user;
+  account.textContent = user ? 'เข้าสู่ระบบด้วย ' + user.email : '';
+  if (user) {
+    loginForm.hidden = true;
+    openLogin.setAttribute('aria-expanded', 'false');
+  }
+}
+
+document.querySelectorAll('[data-unavailable]').forEach(button => {
+  button.addEventListener('click', () => {
+    showStatus('ฟีเจอร์นี้อยู่ระหว่างการตั้งค่า กรุณาติดต่อผู้ดูแลระบบ');
+  });
+});
+
+openLogin.addEventListener('click', () => {
+  if (!client) {
+    showStatus('ระบบเข้าสู่ระบบยังไม่พร้อม กรุณาลองใหม่ภายหลัง');
+    return;
+  }
+  showStatus('');
+  loginForm.hidden = !loginForm.hidden;
+  openLogin.setAttribute('aria-expanded', String(!loginForm.hidden));
+  if (!loginForm.hidden) email.focus();
+});
+
+loginForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!client || submit.disabled) return;
+  submit.disabled = true;
+  showStatus('กำลังเข้าสู่ระบบ…');
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: email.value.trim(),
+      password: password.value
+    });
+    if (error || !data.session) {
+      showStatus('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน');
+      return;
+    }
+    loginForm.reset();
+    renderSession(data.session);
+    showStatus('เข้าสู่ระบบสำเร็จ');
+    signOut.focus();
+  } catch {
+    showStatus('เชื่อมต่อระบบไม่ได้ กรุณาลองอีกครั้ง');
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+signOut.addEventListener('click', async () => {
+  signOut.disabled = true;
+  try {
+    const { error } = await client.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+    renderSession(null);
+    showStatus('ออกจากระบบแล้ว');
+    openLogin.focus();
+  } catch {
+    showStatus('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง');
+  } finally {
+    signOut.disabled = false;
+  }
+});
+
+if (window.supabase && projectUrl.startsWith('https://') &&
+    publishableKey.startsWith('sb_publishable_')) {
+  client = window.supabase.createClient(projectUrl, publishableKey, {
+    auth: { detectSessionInUrl: false }
+  });
+  client.auth.onAuthStateChange((_event, session) => renderSession(session));
 }
 </script>
 </body>
